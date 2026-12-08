@@ -4,9 +4,9 @@ import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
-import os
-from src.inference_engine.config import SamplingParams
-from huggingface_hub import login
+
+from .config import SamplingParams
+
 
 class FrontendValidationError(ValueError):
     """Raised when a request cannot be safely admitted by the frontend."""
@@ -45,7 +45,9 @@ class Request:
         if isinstance(self.sampling_params, SamplingParams):
             if self.sampling_params.max_tokens is None:
                 self.sampling_params.max_tokens = self.max_new_tokens
-            self.max_new_tokens = max(self.max_new_tokens, int(self.sampling_params.max_tokens or 0))
+            self.max_new_tokens = max(
+                self.max_new_tokens, int(self.sampling_params.max_tokens or 0)
+            )
 
     @property
     def total_tokens(self) -> int:
@@ -193,7 +195,9 @@ class Frontend:
         prompt_ids: Iterable[int] | None = None,
     ) -> tuple[str, list[int]]:
         if prompt is not None and messages is not None:
-            raise FrontendValidationError("prompt and messages are mutually exclusive")
+            raise FrontendValidationError(
+                "prompt and messages are mutually exclusive. You can only add one"
+            )
 
         if messages is not None:
             prompt_text = self._encode_messages(messages)
@@ -224,20 +228,29 @@ class Frontend:
             )
             params = raw.get("sampling_params")
             if params is None:
-                params = SamplingParams(max_tokens=int(raw.get("max_new_tokens", self.default_max_new_tokens)))
-                request_id = str(raw.get("request_id") or f"req-{int(time.time()*1000000)}")
-                normalized = Request(
-                    request_id=request_id,
-                    prompt=normalized_prompt,
-                    prompt_ids=normalized_ids,
-                    max_new_tokens=int(raw.get("max_new_tokens", params.max_tokens or self.default_max_new_tokens)),
-                    sampling_params=params,
-                    arrival_ts=float(raw.get("arrival_ts", time.time())),
-                    priority=int(raw.get("priority", 0)),
-                    slo_ttft_ms=(None if raw.get("slo_ttft_ms") is None else float(raw["slo_ttft_ms"])),
-                    model=raw.get("model"),
-                    stream=bool(raw.get("stream", False)),
-                    messages=messages,
+                params = SamplingParams(
+                    max_tokens=int(raw.get("max_new_tokens", self.default_max_new_tokens))
+                )
+            default_max = (
+                params.get("max_tokens")
+                if isinstance(params, Mapping)
+                else getattr(params, "max_tokens", None)
+            )
+            if default_max is None:
+                default_max = self.default_max_new_tokens
+            request_id = str(raw.get("request_id") or f"req-{int(time.time() * 1000000)}")
+            normalized = Request(
+                request_id=request_id,
+                prompt=normalized_prompt,
+                prompt_ids=normalized_ids,
+                max_new_tokens=int(raw.get("max_new_tokens", default_max)),
+                sampling_params=params,
+                arrival_ts=float(raw.get("arrival_ts", time.time())),
+                priority=int(raw.get("priority", 0)),
+                slo_ttft_ms=(None if raw.get("slo_ttft_ms") is None else float(raw["slo_ttft_ms"])),
+                model=raw.get("model"),
+                stream=bool(raw.get("stream", False)),
+                messages=messages,
             )
 
         if not normalized.prompt_ids and not normalized.prompt:
@@ -260,13 +273,17 @@ class Frontend:
         if isinstance(normalized.sampling_params, SamplingParams):
             if normalized.sampling_params.max_tokens is None:
                 normalized.sampling_params.max_tokens = required
-            normalized.max_new_tokens = max(required, int(normalized.sampling_params.max_tokens or 0))
+            normalized.max_new_tokens = max(
+                required, int(normalized.sampling_params.max_tokens or 0)
+            )
         elif isinstance(normalized.sampling_params, Mapping):
             params = dict(normalized.sampling_params)
             if params.get("max_tokens") is None:
                 params["max_tokens"] = required
             normalized.sampling_params = SamplingParams(**params)
-            normalized.max_new_tokens = max(required, int(normalized.sampling_params.max_tokens or 0))
+            normalized.max_new_tokens = max(
+                required, int(normalized.sampling_params.max_tokens or 0)
+            )
 
         if normalized.max_new_tokens and normalized.max_new_tokens > self.max_context_length:
             raise FrontendValidationError("max_new_tokens exceeds the model context limit")
@@ -298,15 +315,27 @@ class Frontend:
             else:
                 params = dict(params)
                 params["max_tokens"] = max_new_tokens
+
+        if max_new_tokens is not None:
+            requested_max = int(max_new_tokens)
+        elif isinstance(params, SamplingParams) and params.max_tokens is not None:
+            requested_max = int(params.max_tokens)
+        elif isinstance(params, Mapping) and params.get("max_tokens") is not None:
+            requested_max = int(params["max_tokens"])
+        else:
+            requested_max = self.default_max_new_tokens
+
         request = Request(
-            request_id=str(request_id or f"req-{int(time.time()*1000000)}"),
+            request_id=str(request_id or f"req-{int(time.time() * 1000000)}"),
             prompt=finalized_prompt,
             prompt_ids=finalized_ids,
-            max_new_tokens=int(max_new_tokens or getattr(params, "max_tokens", self.default_max_new_tokens) or self.default_max_new_tokens),
+            max_new_tokens=requested_max,
             sampling_params=params,
             arrival_ts=float(kwargs.get("arrival_ts", time.time())),
             priority=int(kwargs.get("priority", 0)),
-            slo_ttft_ms=(None if kwargs.get("slo_ttft_ms") is None else float(kwargs["slo_ttft_ms"])),
+            slo_ttft_ms=(
+                None if kwargs.get("slo_ttft_ms") is None else float(kwargs["slo_ttft_ms"])
+            ),
             model=kwargs.get("model"),
             stream=bool(kwargs.get("stream", False)),
             messages=messages,
@@ -326,20 +355,6 @@ class Frontend:
             except TypeError:
                 return self.tokenizer.decode(ids)
         raise FrontendValidationError("Tokenizer not Available")
-
-    def admit(self, request: Request, *,
-              queue_state: Mapping[str, Any] | None = None,
-              kv_free_blocks: int = 0) -> bool:
-        """Simple explicit admission gate."""
-        if queue_state is None:
-            queue_state = {}
-        estimated_wait = float(queue_state.get("estimated_wait_ms", 0.0))
-        if request.slo_ttft_ms is not None and estimated_wait > request.slo_ttft_ms:
-            return False
-        required_blocks = max(1, (len(request.prompt_ids) + request.max_new_tokens + self.max_context_length - 1) // self.max_context_length)
-        if kv_free_blocks < required_blocks:
-            return False
-        return True
 
 
 def _as_int_list(values: Iterable[int] | Sequence[int] | Any) -> list[int]:

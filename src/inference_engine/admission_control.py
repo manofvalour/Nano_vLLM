@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import Protocol
-import time
+
 
 @dataclass(frozen=True)
 class Request:
@@ -52,7 +53,7 @@ class WaitEstimatorProtocol(Protocol):
 
 class SchedulingSnapshotProvider(Protocol):
     def create_admission_snapshot(self)->SchedulingSnapshot:
-        """Return an immutable view of the curreint scheduling state"""
+        """Return an immutable view of the current scheduling state"""
         ...
 
 class ThroughputTracker:
@@ -97,14 +98,14 @@ class ThroughputTracker:
                 decode_tokens_per_sec,
             )
             return
-        
+
         old_prefill, old_decode = previous
         a = self.alpha
 
         self._rates[bucket]= (
             a*prefill_tokens_per_sec + (1-a)*old_prefill,
             a*decode_tokens_per_sec + (1-a)*old_decode,
-        )
+        ) #exponential moving average
 
     def snapshot(self) -> tuple[ThroughputEstimate, ...]:
         estimates = [
@@ -116,6 +117,7 @@ class ThroughputTracker:
             for bucket,(prefill_tps, decode_tps) in self._rates.items()
         ]
 
+        #if estimate is empty return default
         if not estimates:
             estimates.append(
                 ThroughputEstimate(
@@ -134,6 +136,7 @@ class WaitEstimator:
             req:Request,
             snapshot:SchedulingSnapshot,
     )-> ThroughputEstimate:
+
         if not snapshot.throughput_by_bucket:
             raise ValueError("Snapshot has no throughput estimates")
 
@@ -154,25 +157,27 @@ class WaitEstimator:
         decode_tps = rates.decode_tokens_per_sec
 
         if prefill_tps<=0 or decode_tps<=0:
-            raise ValueError("the throughput estimates must be positive")
+            raise ValueError("the throughput estimates must be positive and greater than zero")
 
         # Running requests contribute outstanding work.
-        work_ahead = list(snapshot.running)
+        work_ahead = list(snapshot.running) #running works are added first before anything else
 
-        # Snapshot order preserves FIFO order within a priority class.
-        # Lower number means higher priority.
+        #1.0 Snapshot order preserves FIFO order within a priority class.
+        #2.0 Lower number means higher priority. (higher priority comes first)
         for item in snapshot.waiting:
             if item.priority <= req.priority:
                 work_ahead.append(item)
+
+        #computing the latency of computing the prefill and the decode tokens
         prefill_seconds = sum(
             item.remaining_prefill_tokens/prefill_tps
             for item in work_ahead
-        )
+        )  #compute the prefill latency
 
         decode_seconds = sum(
             item.remaining_decode_tokens/decode_tps
             for item in work_ahead
-        )
+        ) #compute the decode latency
 
         return (prefill_seconds+decode_seconds)*1000.0
 
@@ -210,7 +215,8 @@ class AdmissionPolicy:
             req:Request,
             snapshot:SchedulingSnapshot,
             block_manager:BlockCapacity,
-    )->AdmissionDecision:
+    ) -> AdmissionDecision:
+
         if req.prompt_token_count<0:
             return AdmissionDecision(False, reason="invalid prompt token count")
 
@@ -291,7 +297,7 @@ class SchedulerSnapshotMixin:
             captured_at=time.monotonic()
         )
 
-class Frontend:
+class AdmissionControl:
     def __init__(self,
                  admission_policy:AdmissionPolicy,
                  snapshot_provider:SchedulingSnapshotProvider,
