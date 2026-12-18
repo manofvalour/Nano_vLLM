@@ -13,10 +13,10 @@ class SequenceStatus(StrEnum, Enum):
     WAITING = "WAITING"
     RUNNING = "RUNNING"
     SWAPPED = "SWAPPED"
-    FINISHED_STOPPED = "FINISHED_STOPPED" #generated EOS token
-    FINISHED_LENGTH_CAPPED = "FINISHED_LENGTH_CAPPED" #reached the max_token
-    FINISHED_ABORTED = "FINISHED_ABORTED" #generation failed
-    FINISHED_IGNORED = "FINISHED_IGNORED" #generating ignored either because of preemption
+    FINISHED_STOPPED = "FINISHED_STOPPED"  # generated EOS token
+    FINISHED_LENGTH_CAPPED = "FINISHED_LENGTH_CAPPED"  # reached the max_token
+    FINISHED_ABORTED = "FINISHED_ABORTED"  # generation failed
+    FINISHED_IGNORED = "FINISHED_IGNORED"  # generating ignored either because of preemption
 
 
 _FINISHED_STATES = {
@@ -31,7 +31,7 @@ _FINISHED_STATES = {
 class Sequence:
     """Represents a single generation sequence.
 
-    The implementation exposes the lifecycle and bookkeeping fields described
+    This implementation exposes the lifecycle and bookkeeping fields described
     in the implementation plan while staying compatible with dict-based and
     object-based sampling configs.
     """
@@ -53,14 +53,14 @@ class Sequence:
     arrival_time: float = field(default_factory=time.time)
 
     def __post_init__(self) -> None:
-        #prompt
+        # prompt
         if self.prompt_token_ids is None:
             self.prompt_token_ids = []
         elif not isinstance(self.prompt_token_ids, list):
             self.prompt_token_ids = list(self.prompt_token_ids)
         self.prompt_token_ids = [int(token) for token in self.prompt_token_ids]
 
-        #block
+        # block
         if self.block_table is None:
             self.block_table = []
         elif not isinstance(self.block_table, list):
@@ -74,7 +74,7 @@ class Sequence:
             self.output_token_ids = list(self.output_token_ids)
         self.output_token_ids = [int(token) for token in self.output_token_ids]
 
-        #logprob of output tokens
+        # logprob of output tokens
         if self.output_logprobs is None:
             self.output_logprobs = []
         elif not isinstance(self.output_logprobs, list):
@@ -114,7 +114,7 @@ class Sequence:
     def num_new_tokens(self) -> int:
         return self.output_len
 
-    def clone_shallow(self) -> "Sequence":
+    def clone_shallow(self) -> Sequence:
         """Create a shallow clone that copies current state but shares physical blocks."""
         return Sequence(
             seq_id=self.seq_id,
@@ -251,6 +251,7 @@ class SchedulerOutputs:
     swapped_out_seqs: list[Sequence] = field(default_factory=list)
     ignored_seqs: list[Sequence] = field(default_factory=list)
     num_batched_tokens: int = 0
+    num_scheduled_tokens: dict[int, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -265,6 +266,12 @@ class SchedulerOutputs:
             value = getattr(self, field_name)
             if value is None:
                 setattr(self, field_name, [])
+        if self.num_scheduled_tokens is None:
+            self.num_scheduled_tokens = {}
+        else:
+            self.num_scheduled_tokens = {
+                int(seq_id): int(count) for seq_id, count in self.num_scheduled_tokens.items()
+            }
 
 
 __all__ = [
