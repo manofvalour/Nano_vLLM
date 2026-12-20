@@ -69,7 +69,7 @@ def paged_attention(
     group_size = num_heads // num_kv_heads
 
     if softmax_scale is None:
-        softmax_scale = 1.0 / (head_dim ** 0.5)
+        softmax_scale = 1.0 / (head_dim**0.5)
 
     for seq_id in range(num_seqs):
         seq_len = int(context_lens[seq_id].item())
