@@ -9,5 +9,10 @@ wheels/
 # Virtual environments
 .venv
 doc/implementation.md
+
+# Local secrets
+.env
+.env.*
+!.env.example
 triton_trial.py
 triton.ipynb

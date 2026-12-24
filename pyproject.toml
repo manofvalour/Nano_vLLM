@@ -1,7 +1,7 @@
 [project]
 name = "inference-engine"
 version = "0.1.0"
-description = "Nano-vLLM style inference engine with paged KV cache, continuous batching, and speculative decoding"
+description = "Python + Triton LLM inference engine with paged KV cache, continuous batching, chunked prefill, prefix reuse, and speculative decoding"
 readme = "README.md"
 authors = [
     { name = "Emmanuel Ajala", email = "ajalae2@gmail.com" }
@@ -28,7 +28,8 @@ dependencies = [
 
 [project.scripts]
 inference-engine = "inference_engine.cli.main:main"
-inference-serve = "inference_engine.api.server:main"
+inference-serve = "inference_engine.api:main"
+inference-benchmark = "inference_engine.benchmark:main"
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]

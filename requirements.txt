@@ -3,6 +3,7 @@ transformers
 accelerate
 safetensors
 tokenizers
+# triton has no macOS wheel; install on Linux/CUDA for Triton kernels
 triton
 #flash-attn
 einops
@@ -17,4 +18,6 @@ autoawq
 huggingface-hub
 ruff
 pytest
+httpx
 ipykernel
+flashinfer-python
