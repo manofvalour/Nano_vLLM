@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from inference_engine.attention.flash_attn import (
+from inference_engine.model_executor.attention.flash_attn import (
     FlashAttentionWrapper,
     flash_attn_decode,
     flash_attn_paged_decode,
@@ -377,7 +377,7 @@ def test_paged_decode_matches_existing_paged_attention():
     k_cache = k_cache.contiguous()
     v_cache = v_cache.contiguous()
 
-    from inference_engine.attention.paged_attn import paged_attention
+    from inference_engine.model_executor.attention.paged_attn import paged_attention
 
     expected = paged_attention(
         q,

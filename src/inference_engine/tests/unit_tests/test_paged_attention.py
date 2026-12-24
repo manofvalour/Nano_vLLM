@@ -5,9 +5,9 @@ import pytest
 import torch
 
 # Add the src directory to the path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from inference_engine.attention.paged_attn import (
+from inference_engine.model_executor.attention.paged_attn import (
     BLOCK_SIZE,
     compute_slot_mapping,
     get_block_ids,

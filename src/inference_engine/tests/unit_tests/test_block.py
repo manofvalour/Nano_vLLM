@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from inference_engine.core.block import Block, BlockPool, BlockTable
+from inference_engine.kv_manager.block import Block, BlockTable
 
 
 def test_block_basic_lifecycle():
@@ -126,96 +126,6 @@ def test_block_table_overwrites_existing_hash():
     table.add(1, 11)
 
     assert table.get(1) == 11
-
-
-def test_block_pool_starts_empty():
-    pool = BlockPool()
-
-    assert len(pool) == 0
-    assert pool.get_free_count() == 0
-    assert pool.allocate() is None
-
-
-def test_block_pool_registers_initial_blocks():
-    blocks = [Block(0), Block(1)]
-    pool = BlockPool(blocks)
-
-    assert len(pool) == 2
-    assert pool.get_free_count() == 2
-    assert pool.free_list == [0, 1]
-    assert pool.blocks == blocks
-
-
-def test_block_pool_add_block_rejects_duplicate_ids():
-    pool = BlockPool([Block(0)])
-
-    with pytest.raises(ValueError):
-        pool.add_block(Block(0))
-
-    pool.add_block(Block(1))
-
-    assert len(pool) == 2
-    assert pool.get_free_count() == 2
-
-
-def test_block_pool_allocates_fifo_and_increments_refs():
-    blocks = [Block(0), Block(1), Block(2)]
-    pool = BlockPool(blocks)
-
-    first = pool.allocate()
-    second = pool.allocate()
-
-    assert first is blocks[0]
-    assert second is blocks[1]
-    assert first.ref_count() == 1
-    assert second.ref_count() == 1
-    assert pool.free_list == [2]
-    assert pool.get_free_count() == 1
-
-
-def test_block_pool_returns_none_when_exhausted():
-    pool = BlockPool([Block(0)])
-
-    assert pool.allocate() is not None
-    assert pool.allocate() is None
-
-
-def test_block_pool_free_by_block_and_by_id():
-    pool = BlockPool([Block(0), Block(1)])
-    block = pool.allocate()
-
-    pool.free(block)
-
-    assert block.ref_count() == 0
-    assert pool.get_free_count() == 2
-    assert 0 in pool.free_list
-
-    pool.free(1)
-
-    assert pool.get_free_count() == 2
-    assert pool.free_list.count(1) == 1
-
-
-def test_block_pool_free_is_idempotent():
-    pool = BlockPool([Block(0), Block(1)])
-    pool.allocate()
-
-    pool.free(0)
-    pool.free(0)
-
-    assert pool.free_list.count(0) == 1
-    assert pool.get_free_count() == 2
-
-
-def test_block_pool_reuses_freed_blocks():
-    pool = BlockPool([Block(0)])
-
-    block = pool.allocate()
-    pool.free(block)
-    reused = pool.allocate()
-
-    assert reused is block
-    assert reused.ref_count() == 1
 
 
 if __name__ == "__main__":

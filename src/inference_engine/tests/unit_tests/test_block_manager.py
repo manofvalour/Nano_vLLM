@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from inference_engine.core.block_manager import BlockManager
+from inference_engine.kv_manager.block_manager import BlockManager
 
 
 def test_block_manager_initial_state_and_validation():
